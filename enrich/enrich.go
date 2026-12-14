@@ -10,6 +10,7 @@ package enrich
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"html"
 	"io"
@@ -90,15 +91,19 @@ const (
 // probes through (so they land in the traffic store), evaluated per request so the
 // runtime traffic-capture toggle takes effect live; "" = direct. Returns a usable
 // engine even if the resolver fails to init (DNS becomes a no-op).
-func New(as *db.AssetStore, proxy func() string, workers int) *Engine {
+func New(as *db.AssetStore, proxy func() string, workers int, proxyCACert ...func() string) *Engine {
 	if workers <= 0 {
 		workers = 4
 	}
 	resolv := newResolver(os.Getenv(dnsResolversEnv), os.ReadFile)
+	caCertPath := ""
+	if len(proxyCACert) != 0 && proxyCACert[0] != nil {
+		caCertPath = proxyCACert[0]()
+	}
 	e := &Engine{
 		as:     as,
 		resolv: resolv,
-		client: buildClient(proxy),
+		client: buildClient(proxy, caCertPath),
 		jobs:   make(chan job, queueSize),
 		closed: make(chan struct{}),
 	}
@@ -218,18 +223,21 @@ func normalizeResolver(entry string) (string, error) {
 }
 
 // buildClient returns an HTTP client that dials via the recording proxy (resolved
-// per-request via proxy(), so the traffic-capture toggle applies live) and skips
-// TLS verification (the proxy re-signs with its MITM CA; targets are often
-// self-signed — this is a pentest probe). Every connection goes through
-// intercept.PinnedDialer, under the target scope of the request's context: a
+// per-request via proxy(), so the traffic-capture toggle applies live). TLS
+// verification uses system roots plus the recording proxy CA. Every connection
+// goes through intercept.PinnedDialer, under the target scope of the request's context: a
 // probe without a scope is refused. When the scope's gate is on, the probe
 // connects to the target itself, without the proxy, so that the dialer decides
 // on the target and connects only to the addresses a pin covers. Every request
 // goes through the egress governor current at that request (the noise profile;
 // off by default), so a changed profile applies without rebuilding the client.
-func buildClient(proxy func() string) *http.Client {
+func buildClient(proxy func() string, proxyCACertPath ...string) *http.Client {
+	caPath := ""
+	if len(proxyCACertPath) != 0 {
+		caPath = proxyCACertPath[0]
+	}
 	tr := &http.Transport{
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true},
+		TLSClientConfig:     verifiedTLSConfig(caPath),
 		DisableKeepAlives:   true,
 		TLSHandshakeTimeout: httpTimeout,
 		DialContext:         intercept.PinnedDialer("enrich", true),
@@ -254,6 +262,25 @@ func buildClient(proxy func() string) *http.Client {
 	}
 }
 
+func verifiedTLSConfig(caCertPath string) *tls.Config {
+	config := &tls.Config{MinVersion: tls.VersionTLS12}
+	if caCertPath == "" {
+		return config
+	}
+	certPEM, err := os.ReadFile(caCertPath)
+	if err != nil {
+		return config
+	}
+	roots, err := x509.SystemCertPool()
+	if err != nil || roots == nil {
+		roots = x509.NewCertPool()
+	}
+	if roots.AppendCertsFromPEM(certPEM) {
+		config.RootCAs = roots
+	}
+	return config
+}
+
 // SetSandboxPolicy installs the source of the task egress policy applied to
 // panel-side HTTP probes while ARTEX_SANDBOX=required. It must return nil when
 // the sandbox is off; the probe then keeps the recording-proxy path. Set it once
@@ -272,7 +299,7 @@ func (e *Engine) SetSandboxPolicy(policy func(context.Context) *sandbox.EgressPo
 func sandboxClient(policy *sandbox.EgressPolicy) *http.Client {
 	gate := intercept.PinnedDialer("enrich", true)
 	tr := &http.Transport{
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true},
+		TLSClientConfig:     verifiedTLSConfig(""),
 		DisableKeepAlives:   true,
 		TLSHandshakeTimeout: httpTimeout,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {

@@ -630,7 +630,7 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if v, ok, _ := pg.GetSetting(settingWebSearchProxy); ok {
 		m.webSearchProxy = v
 	}
-	m.enrich = enrich.New(m.assets, m.ProxyAddr, 4)
+	m.enrich = enrich.New(m.assets, m.ProxyAddr, 4, m.ProxyCACertPath)
 	// Panel-side asset probes are agent-triggered: while the sandbox is required,
 	// they leave through the task's sandbox egress policy, as WebFetch and custom
 	// HTTP tools do, instead of the recording proxy that has no destination check.
@@ -1028,6 +1028,14 @@ func (m *Manager) toolUsesProxy(key string) bool {
 // also the worker's "recording off" signal (see workerSystem).
 func (m *Manager) ProxyCACert() string {
 	if m.traffic == nil || !m.TrafficEnabled() {
+		return ""
+	}
+	return m.traffic.CACertPath()
+}
+
+// ProxyCACertPath returns the stable certificate path used by the recording proxy.
+func (m *Manager) ProxyCACertPath() string {
+	if m.traffic == nil {
 		return ""
 	}
 	return m.traffic.CACertPath()

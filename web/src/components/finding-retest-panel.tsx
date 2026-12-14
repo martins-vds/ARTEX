@@ -92,7 +92,10 @@ export function FindingRetestPanel({
         </div>
         {running?.conversation_id != null ? (
           <Button asChild variant="outline" size="sm">
-            <Link href={`/chat?c=${running.conversation_id}`} title={t("View the running retest session")}>
+            <Link
+              href={`/chat?c=${encodeURIComponent(String(running.conversation_id))}`}
+              title={t("View the running retest session")}
+            >
               <Spinner data-icon="inline-start" aria-hidden="true" />
               {t("Retesting")}
             </Link>
@@ -143,7 +146,9 @@ export function FindingRetestPanel({
                   </span>
                   {item.conversation_id != null ? (
                     <Button asChild variant="ghost" size="sm" className="ml-auto">
-                      <Link href={`/chat?c=${item.conversation_id}`}>{t("View session")}</Link>
+                      <Link href={`/chat?c=${encodeURIComponent(String(item.conversation_id))}`}>
+                        {t("View session")}
+                      </Link>
                     </Button>
                   ) : (
                     <span className="text-muted-foreground text-xs">{t("Conversation deleted")}</span>

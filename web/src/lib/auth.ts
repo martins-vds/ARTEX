@@ -1,5 +1,6 @@
 const TOKEN_KEY = "artex_token";
 const COOKIE_MAX_AGE = 7 * 24 * 60 * 60; // 7 days (seconds)
+let sessionToken: string | null = null;
 
 export interface CurrentUser {
   id: string;
@@ -18,10 +19,10 @@ function clearTokenCookie(): void {
 }
 
 // clearSession ends the session after the API answered 401: it drops the
-// stored token and the route-guard cookie and sends the browser to /login.
+// in-memory token and the route-guard cookie and sends the browser to /login.
 export function clearSession(): void {
   if (typeof window === "undefined") return;
-  localStorage.removeItem(TOKEN_KEY);
+  sessionToken = null;
   clearTokenCookie();
   window.location.href = "/login";
 }
@@ -30,11 +31,11 @@ export const auth = {
   getToken(): string | null {
     if (typeof window === "undefined") return null;
     // Mock demo: no real login; return a fake token so the route guard allows going straight into the main UI.
-    return localStorage.getItem(TOKEN_KEY) ?? (process.env.NEXT_PUBLIC_MOCK === "1" ? "mock-demo" : null);
+    return sessionToken ?? (process.env.NEXT_PUBLIC_MOCK === "1" ? "mock-demo" : null);
   },
 
   setToken(token: string): void {
-    localStorage.setItem(TOKEN_KEY, token);
+    sessionToken = token;
     // Also write a cookie for the Next.js route guard (src/proxy.ts), which only
     // checks that it is present. It holds a marker, not the token: the API takes
     // the session from the Authorization header only, and a cookie the browser
@@ -44,7 +45,7 @@ export const auth = {
   },
 
   clearToken(): void {
-    localStorage.removeItem(TOKEN_KEY);
+    sessionToken = null;
     clearTokenCookie();
   },
 
