@@ -241,7 +241,8 @@ func extractBrowserInputURLs(toolName string, raw json.RawMessage) []string {
 			if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") ||
 				strings.HasPrefix(low, "ws://") || strings.HasPrefix(low, "wss://") ||
 				strings.HasPrefix(low, "file://") || strings.HasPrefix(low, "chrome://") ||
-				strings.HasPrefix(low, "javascript:") || (navTool && strings.Contains(s, "://")) {
+				strings.HasPrefix(low, "javascript:") || strings.HasPrefix(low, "vbscript:") ||
+				strings.HasPrefix(low, "data:") || (navTool && strings.Contains(s, "://")) {
 				add(s)
 			}
 		}
