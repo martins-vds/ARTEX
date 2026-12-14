@@ -228,6 +228,24 @@ func TestSharedBrowserArgsHardening(t *testing.T) {
 	}
 }
 
+func TestExtractBrowserInputURLsIncludesExecutableSchemes(t *testing.T) {
+	raw := json.RawMessage(`{"values":["javascript:alert(1)","vbscript:msgbox(1)","data:text/html,<script>alert(1)</script>"]}`)
+	got := extractBrowserInputURLs("browser", raw)
+	seen := make(map[string]bool, len(got))
+	for _, value := range got {
+		seen[value] = true
+	}
+	for _, want := range []string{
+		"javascript:alert(1)",
+		"vbscript:msgbox(1)",
+		"data:text/html,<script>alert(1)</script>",
+	} {
+		if !seen[want] {
+			t.Errorf("extractBrowserInputURLs() = %v, missing %q", got, want)
+		}
+	}
+}
+
 // TestSharedBrowserProfileIsolation verifies per-task and per-session profile
 // directories are isolated and path traversal is neutralized.
 func TestSharedBrowserProfileIsolation(t *testing.T) {
