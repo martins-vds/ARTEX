@@ -1034,7 +1034,7 @@ func (e *vm) getField(obj any, field string) any {
 func parseBasicLit(l *ast.BasicLit) (any, error) {
 	switch l.Kind {
 	case token.INT:
-		return strconv.ParseInt(l.Value, 0, 64)
+		return strconv.ParseInt(l.Value, 0, strconv.IntSize)
 	case token.FLOAT:
 		return strconv.ParseFloat(l.Value, 64)
 	case token.STRING:
