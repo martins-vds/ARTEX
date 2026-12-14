@@ -24,7 +24,7 @@ func (e *vm) checkRepeat(elemLen, cnt int64) int {
 		e.fail(ErrMemoryLimit)
 	}
 	e.alloc(elemLen * cnt)
-	return int(cnt)
+	return e.nativeInt(cnt)
 }
 
 // replacedLen is the length of s once its n matches of old become new, charged

@@ -63,7 +63,7 @@ func recordedExchanges(t *testing.T, tr *Traffic, method, url string) int {
 }
 
 func TestReplayThroughProxy(t *testing.T) {
-	tr, _, _ := startProxy(t)
+	tr, _, _ := startProxyWithInsecureUpstreamTLS(t)
 	plain := httptest.NewServer(http.HandlerFunc(echoHandler))
 	t.Cleanup(plain.Close)
 	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(echoHandler))

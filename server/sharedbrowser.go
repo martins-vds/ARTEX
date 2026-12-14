@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1164,17 +1165,19 @@ func browserToolIsReadOnly(tool string) bool {
 
 // ---------- human-check detection ----------
 
-// captchaFrameHosts identify CAPTCHA widgets by their frame URL.
+// captchaFrameHosts identify CAPTCHA widgets by their frame URL hostname.
 var captchaFrameHosts = []struct {
-	re   *regexp.Regexp
-	kind string
+	domains    []string
+	pathPrefix string
+	kind       string
 }{
-	{regexp.MustCompile(`(?i)google\.com/recaptcha|recaptcha\.net|gstatic\.com/recaptcha`), "reCAPTCHA"},
-	{regexp.MustCompile(`(?i)hcaptcha\.com`), "hCaptcha"},
-	{regexp.MustCompile(`(?i)challenges\.cloudflare\.com`), "Cloudflare Turnstile"},
-	{regexp.MustCompile(`(?i)arkoselabs\.com|funcaptcha\.com`), "Arkose/FunCaptcha"},
-	{regexp.MustCompile(`(?i)captcha-delivery\.com`), "DataDome"},
-	{regexp.MustCompile(`(?i)geetest\.com`), "GeeTest"},
+	{[]string{"google.com", "gstatic.com"}, "/recaptcha", "reCAPTCHA"},
+	{[]string{"recaptcha.net"}, "", "reCAPTCHA"},
+	{[]string{"hcaptcha.com"}, "", "hCaptcha"},
+	{[]string{"challenges.cloudflare.com"}, "", "Cloudflare Turnstile"},
+	{[]string{"arkoselabs.com", "funcaptcha.com"}, "", "Arkose/FunCaptcha"},
+	{[]string{"captcha-delivery.com"}, "", "DataDome"},
+	{[]string{"geetest.com"}, "", "GeeTest"},
 }
 
 // humanCheckWording is the wording of human-verification interstitials.
@@ -1189,8 +1192,20 @@ func classifyHumanCheck(pageURL string, frames []string, widget, text string) st
 		return "Google unusual-traffic check"
 	}
 	for _, f := range frames {
+		u, err := url.Parse(f)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+			continue
+		}
+		host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 		for _, h := range captchaFrameHosts {
-			if h.re.MatchString(f) {
+			hostMatches := false
+			for _, domain := range h.domains {
+				if host == domain || strings.HasSuffix(host, "."+domain) {
+					hostMatches = true
+					break
+				}
+			}
+			if hostMatches && (h.pathPrefix == "" || strings.HasPrefix(strings.ToLower(u.Path), h.pathPrefix)) {
 				return h.kind
 			}
 		}

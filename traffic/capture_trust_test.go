@@ -123,7 +123,7 @@ func TestCaptureMarkerInsideTunnelIsIgnored(t *testing.T) {
 	first := startDirectLeg(t, map[string]string{"secure.example:443": strings.TrimPrefix(secure.URL, "https://")})
 	second := startDirectLeg(t, nil)
 
-	tr, _, proxyURL := startProxy(t)
+	tr, _, proxyURL := startProxyWithInsecureUpstreamTLS(t)
 	u, _ := url.Parse(proxyURL)
 	c, err := net.Dial("tcp", u.Host)
 	if err != nil {

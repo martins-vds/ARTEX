@@ -152,7 +152,7 @@ func TestCaptureChainedConnectionUsesDirectLeg(t *testing.T) {
 		"plain.example:80":   strings.TrimPrefix(plain.URL, "http://"),
 		"secure.example:443": strings.TrimPrefix(secure.URL, "https://"),
 	})
-	tr, _, proxyURL := startProxy(t)
+	tr, _, proxyURL := startProxyWithInsecureUpstreamTLS(t)
 	client := proxyClient(t, tr, markerURL(tr, proxyURL, leg.port()))
 	client.Transport.(*http.Transport).DisableKeepAlives = true
 
