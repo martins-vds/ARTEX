@@ -10,7 +10,7 @@ const output = ts.transpileModule(readFileSync(new URL("../src/lib/auth.ts", imp
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-test("HTTPS marks the session cookie Secure while local HTTP remains usable", () => {
+test("the session stays in memory and HTTPS marks the route cookie Secure", () => {
   for (const protocol of ["https:", "http:"]) {
     const storage = new Map();
     const document = { cookie: "" };
@@ -22,13 +22,14 @@ test("HTTPS marks the session cookie Secure while local HTTP remains usable", ()
       localStorage: { setItem: (k, v) => storage.set(k, v) },
     });
     exports.auth.setToken("synthetic-session");
-    assert.equal(storage.get("artex_token"), "synthetic-session");
+    assert.equal(exports.auth.getToken(), "synthetic-session");
+    assert.equal(storage.has("artex_token"), false);
     assert.equal(document.cookie.includes("; Secure"), protocol === "https:");
     assert.ok(document.cookie.includes("SameSite=Lax"));
   }
 });
 
-test("the route-guard cookie is a marker and never carries the session token", () => {
+test("the route-guard cookie is a marker and the token is not persisted", () => {
   const storage = new Map();
   const document = { cookie: "" };
   const exports = {};
@@ -39,9 +40,22 @@ test("the route-guard cookie is a marker and never carries the session token", (
     localStorage: { setItem: (k, v) => storage.set(k, v) },
   });
   exports.auth.setToken("synthetic.session.token");
-  assert.equal(storage.get("artex_token"), "synthetic.session.token");
+  assert.equal(exports.auth.getToken(), "synthetic.session.token");
+  assert.equal(storage.has("artex_token"), false);
   assert.ok(document.cookie.startsWith("artex_token=1;"), document.cookie);
   assert.ok(!document.cookie.includes("synthetic"), document.cookie);
+});
+
+test("a token in browser storage is not restored after a reload", () => {
+  const exports = {};
+  vm.runInNewContext(output, {
+    exports,
+    document: { cookie: "" },
+    window: { location: { protocol: "https:" } },
+    process: { env: {} },
+    localStorage: { getItem: () => "old-session-token" },
+  });
+  assert.equal(exports.auth.getToken(), null);
 });
 
 // --- one 401 / 403 handler for every API call (src/lib/api-fetch.ts) ---
@@ -56,10 +70,10 @@ const sources = {
   "@/lib/api": transpile("../src/lib/api.ts"),
 };
 
-// browser loads the API client against a fake browser with a stored session.
+// browser loads the API client against a fake browser with an in-memory session.
 // respond(url, init) returns { status, body } for each request.
 function browser(respond, protocol = "https:") {
-  const storage = new Map([["artex_token", "synthetic-session"]]);
+  const storage = new Map();
   const window = { location: { protocol, href: "/tasks" } };
   const downloads = [];
   const revokedObjectURLs = [];
@@ -141,6 +155,7 @@ function browser(respond, protocol = "https:") {
       };
     throw new Error(`Unexpected import: ${name}`);
   }
+  load("@/lib/auth").auth.setToken("synthetic-session");
   return {
     ...load("@/lib/auth"),
     ...load("@/lib/api-fetch"),
@@ -159,6 +174,7 @@ test("clearSession drops the token and the cookie and goes to /login", () => {
   for (const protocol of ["https:", "http:"]) {
     const b = browser(() => assert.fail("no request expected"), protocol);
     b.clearSession();
+    assert.equal(b.auth.getToken(), null);
     assert.equal(b.storage.has("artex_token"), false);
     assert.ok(b.document.cookie.startsWith("artex_token=;"), b.document.cookie);
     assert.ok(b.document.cookie.includes("max-age=0"));
@@ -266,7 +282,7 @@ for (const [name, call] of Object.entries(callers)) {
     assert.ok(err instanceof b.ApiError);
     assert.equal(err.status, 403);
     assert.equal(err.message, "Forbidden");
-    assert.equal(b.storage.get("artex_token"), "synthetic-session");
+    assert.equal(b.auth.getToken(), "synthetic-session");
     assert.equal(b.window.location.href, "/tasks");
   });
 }
@@ -311,7 +327,7 @@ test("a 401 from /auth/login keeps the session and reports the server message", 
   assert.ok(err instanceof b.ApiError, String(err));
   assert.equal(err.status, 401);
   assert.equal(err.message, "Incorrect username or password");
-  assert.equal(b.storage.get("artex_token"), "synthetic-session");
+  assert.equal(b.auth.getToken(), "synthetic-session");
   assert.equal(b.window.location.href, "/tasks");
   assert.ok(!b.document.cookie.includes("max-age=0"), b.document.cookie);
 });
@@ -323,7 +339,7 @@ test("a 401 from /auth/login without a JSON body falls back to Unauthorized", as
     (e) => e,
   );
   assert.ok(err instanceof b.ApiError && err.status === 401 && err.message === "Unauthorized", String(err));
-  assert.equal(b.storage.get("artex_token"), "synthetic-session");
+  assert.equal(b.auth.getToken(), "synthetic-session");
   assert.equal(b.window.location.href, "/tasks");
 });
 
@@ -336,7 +352,7 @@ test("changePassword keeps the session on a wrong current password", async () =>
   assert.ok(err instanceof b.ForbiddenError, String(err));
   assert.equal(err.status, 403);
   assert.equal(err.message, "Current password is wrong");
-  assert.equal(b.storage.get("artex_token"), "synthetic-session");
+  assert.equal(b.auth.getToken(), "synthetic-session");
   assert.equal(b.window.location.href, "/tasks");
 });
 

@@ -3,10 +3,12 @@ package enrich
 import (
 	"context"
 	"database/sql"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -606,6 +608,28 @@ func TestBuildClientNilProxy(t *testing.T) {
 	}
 	if c.Timeout != httpTimeout {
 		t.Errorf("timeout = %v, want %v", c.Timeout, httpTimeout)
+	}
+}
+
+func TestVerifiedTLSConfigTrustsProvidedProxyCA(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	caPath := t.TempDir() + "/ca.pem"
+	cert := server.TLS.Certificates[0].Certificate[0]
+	if err := os.WriteFile(caPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: verifiedTLSConfig(caPath)}}
+	resp, err := client.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusNoContent)
 	}
 }
 

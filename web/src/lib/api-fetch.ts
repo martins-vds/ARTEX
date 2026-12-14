@@ -1,10 +1,7 @@
 import { t } from "@/i18n";
-import { clearSession } from "@/lib/auth";
+import { auth, clearSession } from "@/lib/auth";
 
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("artex_token");
-}
+export const getToken = auth.getToken.bind(auth);
 
 // ApiError is what http() throws for a non-2xx response: the message is the
 // server's {error} (or "METHOD path: status"), and status lets callers tell

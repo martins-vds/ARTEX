@@ -51,7 +51,6 @@ test("openAICompatiblePresetSelected leaves every other format alone", () => {
 
 test("the preset placeholder names no vendor and bakes in no endpoint", () => {
   assert.equal(OPENAI_COMPATIBLE_BASE_PLACEHOLDER, "https://<host>/v1");
-  assert.ok(!OPENAI_COMPATIBLE_BASE_PLACEHOLDER.includes("openai.com"));
   assert.ok(OPENAI_COMPATIBLE_BASE_PLACEHOLDER.endsWith("/v1"));
 });
 
