@@ -6,6 +6,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -670,6 +671,8 @@ func unescapeANSIC(s string) string {
 			v, _ := strconv.ParseUint(s[i+1:j], 16, 32)
 			if e == 'x' {
 				sb.WriteByte(byte(v))
+			} else if v > utf8.MaxRune || v >= 0xD800 && v <= 0xDFFF {
+				sb.WriteRune(utf8.RuneError)
 			} else {
 				sb.WriteRune(rune(v))
 			}

@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // PanicError wraps a runtime panic raised by hook code.
@@ -486,7 +488,7 @@ func (e *vm) setField(obj any, field string, v any) {
 	case *Response:
 		switch field {
 		case "Status":
-			o.Status = int(e.int(v))
+			o.Status = e.nativeInt(e.int(v))
 		case "Body":
 			o.Body = e.bytes(v)
 		case "Headers":
@@ -523,7 +525,7 @@ func (e *vm) setIndex(col, key, val any) {
 }
 
 func checkIdx(i int64, n int) int {
-	if i < 0 || int(i) >= n {
+	if i < 0 || i >= int64(n) {
 		panic("index out of range")
 	}
 	return int(i)
@@ -798,17 +800,20 @@ func (e *vm) evalMake(rawArgs []ast.Expr, sc *env) any {
 			e.failf("make: negative length")
 		}
 	}
+	if strconv.IntSize == 32 && n > math.MaxInt32 {
+		e.fail(ErrMemoryLimit)
+	}
 	switch t := rawArgs[0].(type) {
 	case *ast.ArrayType:
 		if elemTypeName(t.Elt) == "byte" {
 			e.alloc(n)
-			return make([]byte, int(n))
+			return make([]byte, e.nativeInt(n))
 		}
 		if n > e.memLimit/16 {
 			e.fail(ErrMemoryLimit)
 		}
 		e.alloc(n * 16)
-		return make([]any, int(n))
+		return make([]any, e.nativeInt(n))
 	case *ast.MapType:
 		if n > e.memLimit/32 {
 			e.fail(ErrMemoryLimit)
@@ -818,6 +823,13 @@ func (e *vm) evalMake(rawArgs []ast.Expr, sc *env) any {
 	}
 	e.failf("unsupported make type %T", rawArgs[0])
 	return nil
+}
+
+func (e *vm) nativeInt(i int64) int {
+	if strconv.IntSize == 32 && (i < math.MinInt32 || i > math.MaxInt32) {
+		e.failf("integer %d is out of range for int", i)
+	}
+	return int(i)
 }
 
 func (e *vm) callBuiltin(name string, args []any) any {
@@ -869,6 +881,9 @@ func (e *vm) callBuiltin(name string, args []any) any {
 				e.alloc(int64(len(v)))
 				return string(v)
 			case int64:
+				if v < 0 || v > utf8.MaxRune || v >= 0xD800 && v <= 0xDFFF {
+					return string(utf8.RuneError)
+				}
 				return string(rune(v))
 			}
 		}

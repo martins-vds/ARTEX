@@ -384,7 +384,7 @@ func Open(dir, addr string) (*Traffic, error) {
 	}
 	p, err := mproxy.NewProxy(&mproxy.Options{
 		Addr:        addr,
-		SslInsecure: true,
+		SslInsecure: false,
 		NewCaFunc:   func() (cert.CA, error) { return ca, nil },
 	})
 	if err != nil {
