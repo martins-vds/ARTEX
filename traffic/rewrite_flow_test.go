@@ -1188,7 +1188,7 @@ func TestRewriteSSEHeadersAndStatus(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	tr, _, proxyURL := startProxy(t)
+	tr, _, proxyURL := startProxyWithInsecureUpstreamTLS(t)
 	tr.SetRewriteRules(rules(t, nil, nil,
 		rewrite.Rule{ID: 1, Phase: rewrite.PhaseRequest, Actions: []rewrite.Action{
 			{Type: rewrite.ActionSetPathQuery, Value: "/rewritten-events?x=1"},
@@ -1268,7 +1268,7 @@ func TestRewriteWebSocketTracedNotRewritten(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	tr, _, proxyURL := startProxy(t)
+	tr, _, proxyURL := startProxyWithInsecureUpstreamTLS(t)
 	tr.SetRewriteRules(rules(t, nil, nil,
 		rewrite.Rule{ID: 1, Phase: rewrite.PhaseRequest, Actions: []rewrite.Action{{Type: rewrite.ActionSetHeader, Name: "X-Rule", Value: "1"}}},
 		rewrite.Rule{ID: 2, Phase: rewrite.PhaseResponse, Actions: []rewrite.Action{{Type: rewrite.ActionSetHeader, Name: "X-Resp", Value: "1"}}},
