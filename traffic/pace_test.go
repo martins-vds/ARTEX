@@ -24,6 +24,16 @@ import (
 // with its sink and URL. extra addons run after the recording sink.
 func startProxy(t *testing.T, extra ...mproxy.Addon) (*Traffic, *sink, string) {
 	t.Helper()
+	return startProxyWithUpstreamTLS(t, false, extra...)
+}
+
+func startProxyWithInsecureUpstreamTLS(t *testing.T, extra ...mproxy.Addon) (*Traffic, *sink, string) {
+	t.Helper()
+	return startProxyWithUpstreamTLS(t, true, extra...)
+}
+
+func startProxyWithUpstreamTLS(t *testing.T, insecure bool, extra ...mproxy.Addon) (*Traffic, *sink, string) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +44,7 @@ func startProxy(t *testing.T, extra ...mproxy.Addon) (*Traffic, *sink, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tr.proxy.Opts.SslInsecure = insecure
 	s := tr.proxy.Addons[0].(*sink)
 	for _, a := range extra {
 		tr.proxy.AddAddon(a)
@@ -164,7 +175,7 @@ func TestBashPacingThroughProxy(t *testing.T) {
 	tlsURL := strings.Replace(tlsSrv.URL, "127.0.0.1", "localhost", 1)
 
 	p := &probe{}
-	tr, s, proxyURL := startProxy(t, p)
+	tr, s, proxyURL := startProxyWithInsecureUpstreamTLS(t, p)
 	bash := proxyClient(t, tr, egress.MarkProxyURL(proxyURL))
 	plain := proxyClient(t, tr, proxyURL)
 

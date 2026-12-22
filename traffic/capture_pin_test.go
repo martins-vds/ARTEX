@@ -92,7 +92,7 @@ func TestPinUpstreamOpensEveryUpstreamConnection(t *testing.T) {
 		"pinned.example:443": strings.TrimPrefix(secure.URL, "https://"),
 	}}
 
-	tr, _, proxyURL := startProxy(t)
+	tr, _, proxyURL := startProxyWithInsecureUpstreamTLS(t)
 	client := pinnedClient(t, tr, proxyURL, pin)
 	for _, tc := range []struct{ url, want string }{
 		{"http://pinned.example/p", "plain pinned.example /p"},
@@ -129,6 +129,34 @@ func TestPinUpstreamOpensEveryUpstreamConnection(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || !slices.Equal(pin.seen(), want) {
 		t.Fatalf("unpinned connection: status %d, pin dialled %q", resp.StatusCode, pin.seen())
+	}
+}
+
+func TestPinUpstreamRejectsInvalidCertificate(t *testing.T) {
+	requests := make(chan struct{}, 1)
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- struct{}{}
+		_, _ = io.WriteString(w, "unexpected response")
+	}))
+	defer secure.Close()
+
+	tr, _, proxyURL := startProxy(t)
+	pin := &pinRoutes{routes: map[string]string{
+		"pinned.example:443": strings.TrimPrefix(secure.URL, "https://"),
+	}}
+	client := pinnedClient(t, tr, proxyURL, pin)
+	resp, err := client.Get("https://pinned.example/")
+	if err == nil {
+		resp.Body.Close()
+		t.Fatal("an upstream with an invalid certificate returned a response")
+	}
+	select {
+	case <-requests:
+		t.Fatal("the invalid upstream certificate was accepted")
+	default:
+	}
+	if got, want := pin.seen(), []string{"pinned.example:443"}; !slices.Equal(got, want) {
+		t.Fatalf("the pin dialled %q, want %q", got, want)
 	}
 }
 
@@ -175,7 +203,7 @@ func TestPinUpstreamOpensThroughTheGlobalProxy(t *testing.T) {
 	}))
 	defer global.Close()
 
-	tr, _, proxyURL := startProxy(t)
+	tr, _, proxyURL := startProxyWithInsecureUpstreamTLS(t)
 	gu, _ := url.Parse(global.URL)
 	gu.User = url.UserPassword("u", "p")
 	if err := tr.SetUpstreamProxy(gu.String()); err != nil {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"sync"
 	"sync/atomic"
 
@@ -61,6 +62,9 @@ func (t *pipeCDPTransport) ReadMessage() ([]byte, error) {
 }
 
 func (t *pipeCDPTransport) WriteMessage(b []byte) error {
+	if len(b) == math.MaxInt {
+		return errors.New("CDP message is too large")
+	}
 	buf := make([]byte, len(b)+1)
 	copy(buf, b)
 	buf[len(b)] = 0

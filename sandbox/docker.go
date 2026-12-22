@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -1571,6 +1572,9 @@ func (b *DockerBackend) containerAddr(ctx context.Context, id, netName string) s
 
 func (b *DockerBackend) execContainer(ctx context.Context, workerID string, req ExecRequest, cleanup func(context.Context) error) (ExecResponse, error) {
 	start := time.Now()
+	if len(req.Argv) > math.MaxInt-4 {
+		return ExecResponse{}, fmt.Errorf("argv is too large")
+	}
 	// Wrap argv with artex-exec-wrap so every exec gets its own process group,
 	// enforces timeout_ms (SIGTERM group -> 5s -> SIGKILL -> exit 124) without
 	// relying on any agent-writable state.

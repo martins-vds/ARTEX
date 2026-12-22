@@ -244,7 +244,7 @@ func TestAdversarialReplayConcurrentBypassAndApply(t *testing.T) {
 // An SSE response is bypassed by default and rewritten when opted in: the
 // stream phase is the path the plain response test cannot reach.
 func TestAdversarialReplayBypassCoversSSE(t *testing.T) {
-	tr, _, _ := startProxy(t)
+	tr, _, _ := startProxyWithInsecureUpstreamTLS(t)
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(200)
